@@ -228,15 +228,13 @@ public class DamagerManager {
 
         for (int slot : SLOT_BOTTLES) {
             if (exp < perBottle) break;
+
             ItemStack item = inv.getItem(slot);
             if (item == null || item.getType() != Material.GLASS_BOTTLE) continue;
 
             int amount = item.getAmount();
-            exp -= perBottle;
 
-            if (amount == 1) {
-                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
-            } else {
+            if (amount > 1) {
                 item.setAmount(amount - 1);
                 inv.setItem(slot, item);
 
@@ -249,11 +247,16 @@ public class DamagerManager {
                         break;
                     }
                 }
+
                 if (!placed) {
-                    exp += perBottle;
                     item.setAmount(amount);
                     inv.setItem(slot, item);
+                    break;
                 }
+                exp -= perBottle;
+            } else {
+                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
+                exp -= perBottle;
             }
         }
 
@@ -272,7 +275,6 @@ public class DamagerManager {
 
         ItemStack glass = createGlass();
 
-        // Заполняем стеклом всё, кроме монет, меча и бутылочек
         for (int i = 0; i < 27; i++) {
             if (i == SLOT_COIN || i == SLOT_SWORD) continue;
             boolean isBottleSlot = false;
@@ -281,11 +283,9 @@ public class DamagerManager {
             inv.setItem(i, glass);
         }
 
-        // Меч
         ItemStack sword = getStoredSword(block);
         if (sword != null) inv.setItem(SLOT_SWORD, sword);
 
-        // Кнопка монет
         int coins = getStoredCoins(block);
         ItemStack coinItem = new ItemStack(Material.GOLD_NUGGET);
         ItemMeta coinMeta = coinItem.getItemMeta();
@@ -300,10 +300,7 @@ public class DamagerManager {
         coinItem.setItemMeta(coinMeta);
         inv.setItem(SLOT_COIN, coinItem);
 
-        // Загружаем бутылочки
         loadBottles(block, inv);
-
-        // Заполняем бутылочки опытом
         processBottles(inv, block);
 
         player.openInventory(inv);
