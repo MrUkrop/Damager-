@@ -2,9 +2,5 @@ attack-radius: 2
 attack-interval: 20
 base-damage: 2
 coins-per-kill: 1000
-
-# Опыт за убийство моба
 exp-per-kill: 10
-
-# Сколько опыта нужно на 1 бутылочку
 exp-per-bottle: 10
