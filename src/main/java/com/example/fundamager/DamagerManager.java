@@ -24,9 +24,9 @@ public class DamagerManager {
 
     private final FunDamagerPlugin plugin;
 
-    public static final int SLOT_SWORD = 4;
     public static final int SLOT_COIN = 13;
-    public static final int[] SLOT_BOTTLES = {10, 11, 12, 14, 15, 16, 22};
+    public static final int SLOT_SWORD = 22;
+    public static final int[] SLOT_BOTTLES = {10, 11, 12, 14, 15, 16, 24};
 
     private static final String KEY_COINS = "stored_coins";
     private static final String KEY_EXP = "stored_exp";
@@ -148,6 +148,28 @@ public class DamagerManager {
         return null;
     }
 
+    public void processBottles(Inventory inv, Block block) {
+        int exp = getStoredExp(block);
+        int perBottle = plugin.getConfig().getInt("exp-per-bottle", 10);
+
+        for (int slot : SLOT_BOTTLES) {
+            if (exp < perBottle) break;
+            ItemStack item = inv.getItem(slot);
+            if (item != null && item.getType() == Material.GLASS_BOTTLE) {
+                int amount = item.getAmount();
+                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, amount));
+                exp -= perBottle;
+            }
+        }
+
+        BlockState state = block.getState();
+        if (state instanceof Barrel barrel) {
+            barrel.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, KEY_EXP), PersistentDataType.INTEGER, Math.max(0, exp));
+            barrel.update(true, false);
+        }
+    }
+
     public void openGui(Player player, Block block) {
         DamagerHolder holder = new DamagerHolder(block.getLocation());
         Inventory inv = Bukkit.createInventory(holder, 27, Component.text("Блок дамагер"));
@@ -173,14 +195,8 @@ public class DamagerManager {
         coinItem.setItemMeta(coinMeta);
         inv.setItem(SLOT_COIN, coinItem);
 
-        int exp = getStoredExp(block);
         for (int slot : SLOT_BOTTLES) {
-            ItemStack bottle = new ItemStack(Material.EXPERIENCE_BOTTLE);
-            ItemMeta bottleMeta = bottle.getItemMeta();
-            bottleMeta.displayName(Component.text("Опыт: " + exp, NamedTextColor.LIGHT_PURPLE)
-                    .decoration(TextDecoration.ITALIC, false));
-            bottle.setItemMeta(bottleMeta);
-            inv.setItem(slot, bottle);
+            inv.setItem(slot, null);
         }
 
         player.openInventory(inv);
