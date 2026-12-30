@@ -15,7 +15,6 @@ public class DamagerItem {
 
     private final FunDamagerPlugin plugin;
 
-    // Ключ ДОЛЖЕН совпадать с ключом в SpawnerShop
     public static final String NAMESPACE = "spawnershop";
     public static final String KEY = "item_type";
     public static final String VALUE = "DAMAGER";
@@ -29,6 +28,10 @@ public class DamagerItem {
 
     public NamespacedKey getTypeKey() { return typeKey; }
 
+    /**
+     * Создаёт предмет «Блок дамагер» для выдачи игроку / дропа.
+     * Описание — только характеристика, без цены и призыва к покупке.
+     */
     public ItemStack createItem(int price) {
         ItemStack item = new ItemStack(Material.BARREL);
         ItemMeta meta = item.getItemMeta();
@@ -38,14 +41,7 @@ public class DamagerItem {
                 .decoration(TextDecoration.BOLD, true));
 
         meta.lore(List.of(
-                Component.text("Автоматически атакует мобов", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("Собирает монеты и опыт", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.empty(),
-                Component.text("Цена: " + price + " HowCoins", NamedTextColor.YELLOW)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("▶ Кликните чтобы купить", NamedTextColor.GREEN)
+                Component.text("Наносит урон радиусом 2 блока", NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false)
         ));
 
