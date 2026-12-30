@@ -88,7 +88,10 @@ public class DamagerListener implements Listener {
                 return;
             }
 
-            if (slot == DamagerManager.SLOT_SWORD) return;
+            if (slot == DamagerManager.SLOT_SWORD) {
+                event.setCancelled(false);
+                return;
+            }
 
             for (int bSlot : DamagerManager.SLOT_BOTTLES) {
                 if (slot == bSlot) {
@@ -107,24 +110,13 @@ public class DamagerListener implements Listener {
         Block block = holder.getBlockLocation().getBlock();
         if (!plugin.getDamagerManager().isDamager(block)) return;
 
-        Player player = (Player) event.getPlayer();
-
+        plugin.getDamagerManager().saveBottles(block, event.getInventory());
         plugin.getDamagerManager().processBottles(event.getInventory(), block);
 
         ItemStack sword = event.getInventory().getItem(DamagerManager.SLOT_SWORD);
         plugin.getDamagerManager().saveSword(block, sword);
 
-        for (int bSlot : DamagerManager.SLOT_BOTTLES) {
-            ItemStack item = event.getInventory().getItem(bSlot);
-            if (item != null && !item.getType().isAir()) {
-                if (player.getInventory().firstEmpty() == -1) {
-                    player.getWorld().dropItemNaturally(player.getLocation(), item);
-                } else {
-                    player.getInventory().addItem(item);
-                }
-            }
-            event.getInventory().setItem(bSlot, null);
-        }
+        plugin.getDamagerManager().saveBottles(block, event.getInventory());
     }
 
     @EventHandler
