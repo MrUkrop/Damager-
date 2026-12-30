@@ -75,7 +75,8 @@ public class DamagerManager {
         if (state instanceof Barrel barrel) {
             int current = getStoredCoins(block);
             barrel.getPersistentDataContainer().set(
-                    new NamespacedKey(plugin, KEY_COINS), PersistentDataType.INTEGER, Math.max(0, current + amount));
+                    new NamespacedKey(plugin, KEY_COINS), PersistentDataType.INTEGER,
+                    Math.max(0, current + amount));
             barrel.update(true, false);
         }
     }
@@ -106,7 +107,8 @@ public class DamagerManager {
         if (state instanceof Barrel barrel) {
             int current = getStoredExp(block);
             barrel.getPersistentDataContainer().set(
-                    new NamespacedKey(plugin, KEY_EXP), PersistentDataType.INTEGER, Math.max(0, current + amount));
+                    new NamespacedKey(plugin, KEY_EXP), PersistentDataType.INTEGER,
+                    Math.max(0, current + amount));
             barrel.update(true, false);
         }
     }
@@ -114,12 +116,15 @@ public class DamagerManager {
     public void saveSword(Block block, ItemStack sword) {
         BlockState state = block.getState();
         if (state instanceof Barrel barrel) {
+            NamespacedKey key = new NamespacedKey(plugin, KEY_SWORD);
             if (sword == null || sword.getType().isAir()) {
-                barrel.getPersistentDataContainer().remove(new NamespacedKey(plugin, KEY_SWORD));
+                barrel.getPersistentDataContainer().remove(key);
             } else {
                 barrel.getPersistentDataContainer().set(
-                        new NamespacedKey(plugin, KEY_SWORD),
-                        PersistentDataType.ITEM_STACK, sword);
+                        key,
+                        PersistentDataType.BYTE_ARRAY,
+                        sword.serializeAsBytes()
+                );
             }
             barrel.update(true, false);
         }
@@ -128,9 +133,17 @@ public class DamagerManager {
     public ItemStack getStoredSword(Block block) {
         BlockState state = block.getState();
         if (state instanceof Barrel barrel) {
-            return barrel.getPersistentDataContainer().get(
+            byte[] bytes = barrel.getPersistentDataContainer().get(
                     new NamespacedKey(plugin, KEY_SWORD),
-                    PersistentDataType.ITEM_STACK);
+                    PersistentDataType.BYTE_ARRAY
+            );
+            if (bytes == null) return null;
+            try {
+                return ItemStack.deserializeBytes(bytes);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Не удалось десериализовать меч: " + e.getMessage());
+                return null;
+            }
         }
         return null;
     }
