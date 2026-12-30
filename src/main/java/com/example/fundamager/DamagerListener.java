@@ -3,8 +3,10 @@ package com.example.fundamager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -16,6 +18,8 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 public class DamagerListener implements Listener {
@@ -41,6 +45,7 @@ public class DamagerListener implements Listener {
         if (sword != null) {
             block.getWorld().dropItemNaturally(block.getLocation(), sword);
         }
+
         plugin.getDamagerManager().unmarkDamager(block);
         event.setDropItems(false);
         block.getWorld().dropItemNaturally(block.getLocation(),
@@ -70,14 +75,29 @@ public class DamagerListener implements Listener {
 
         int slot = event.getSlot();
 
-        // Слот меча — разрешаем свободно класть/забирать
         if (slot == DamagerManager.SLOT_SWORD) {
             return;
         }
 
+        for (int bSlot : DamagerManager.SLOT_BOTTLES) {
+            if (slot == bSlot) {
+                ItemStack cursor = event.getCursor();
+                ItemStack current = event.getCurrentItem();
+
+                boolean cursorBottle = cursor != null &&
+                        (cursor.getType() == Material.GLASS_BOTTLE || cursor.getType() == Material.EXPERIENCE_BOTTLE);
+                boolean currentBottle = current != null &&
+                        (current.getType() == Material.GLASS_BOTTLE || current.getType() == Material.EXPERIENCE_BOTTLE);
+
+                if (!cursorBottle && !currentBottle) {
+                    event.setCancelled(true);
+                }
+                return;
+            }
+        }
+
         event.setCancelled(true);
 
-        // Золотой самородок — забрать монеты
         if (slot == DamagerManager.SLOT_COIN) {
             int coins = plugin.getDamagerManager().takeCoins(block);
             if (coins > 0) {
@@ -86,23 +106,6 @@ public class DamagerListener implements Listener {
                 plugin.getDamagerManager().openGui(player, block);
             } else {
                 player.sendMessage(Component.text("Нет накопленных монет", NamedTextColor.YELLOW));
-            }
-            return;
-        }
-
-        // Бутылочки — забрать опыт
-        for (int bSlot : DamagerManager.SLOT_BOTTLES) {
-            if (slot == bSlot) {
-                int exp = plugin.getDamagerManager().getStoredExp(block);
-                if (exp > 0) {
-                    player.giveExp(exp);
-                    plugin.getDamagerManager().addExp(block, -exp);
-                    player.sendMessage(Component.text("Получено " + exp + " опыта", NamedTextColor.GREEN));
-                    plugin.getDamagerManager().openGui(player, block);
-                } else {
-                    player.sendMessage(Component.text("Нет накопленного опыта", NamedTextColor.YELLOW));
-                }
-                return;
             }
         }
     }
@@ -113,8 +116,24 @@ public class DamagerListener implements Listener {
         Block block = holder.getBlockLocation().getBlock();
         if (!plugin.getDamagerManager().isDamager(block)) return;
 
+        Player player = (Player) event.getPlayer();
+
+        plugin.getDamagerManager().processBottles(event.getInventory(), block);
+
         ItemStack sword = event.getInventory().getItem(DamagerManager.SLOT_SWORD);
         plugin.getDamagerManager().saveSword(block, sword);
+
+        for (int bSlot : DamagerManager.SLOT_BOTTLES) {
+            ItemStack item = event.getInventory().getItem(bSlot);
+            if (item != null && !item.getType().isAir()) {
+                if (player.getInventory().firstEmpty() == -1) {
+                    player.getWorld().dropItemNaturally(player.getLocation(), item);
+                } else {
+                    player.getInventory().addItem(item);
+                }
+            }
+            event.getInventory().setItem(bSlot, null);
+        }
     }
 
     @EventHandler
@@ -128,10 +147,46 @@ public class DamagerListener implements Listener {
         int exp = plugin.getConfig().getInt("exp-per-kill", 10);
 
         Block damagerBlock = findNearbyDamager(event.getEntity().getLocation());
-        if (damagerBlock != null) {
-            plugin.getDamagerManager().addCoins(damagerBlock, coins);
-            plugin.getDamagerManager().addExp(damagerBlock, exp);
+        if (damagerBlock == null) return;
+
+        plugin.getDamagerManager().addCoins(damagerBlock, coins);
+
+        // Если на мече есть Mending — сначала ремонтируем меч
+        int remainingExp = exp;
+        ItemStack sword = plugin.getDamagerManager().getStoredSword(damagerBlock);
+        if (sword != null && !sword.getType().isAir()
+                && sword.getEnchantmentLevel(Enchantment.MENDING) > 0) {
+            remainingExp = repairSword(damagerBlock, sword, exp);
         }
+
+        // Остаток опыта — в хранилище
+        if (remainingExp > 0) {
+            plugin.getDamagerManager().addExp(damagerBlock, remainingExp);
+        }
+    }
+
+    /**
+     * Ремонтирует меч за счёт опыта (2 durability за 1 XP, как в ваниле).
+     * Возвращает остаток опыта, который не пошёл в ремонт.
+     */
+    private int repairSword(Block block, ItemStack sword, int exp) {
+        ItemMeta meta = sword.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) return exp;
+
+        int currentDamage = damageable.getDamage();
+        if (currentDamage <= 0) return exp; // меч не повреждён
+
+        // Каждый XP чинит 2 единицы прочности (ванильная логика Mending)
+        int expNeeded = (currentDamage + 1) / 2; // сколько XP нужно, чтобы починить всё
+        int expUsed = Math.min(exp, expNeeded);
+        int repairAmount = expUsed * 2;
+
+        int newDamage = Math.max(0, currentDamage - repairAmount);
+        damageable.setDamage(newDamage);
+        sword.setItemMeta(meta);
+        plugin.getDamagerManager().saveSword(block, sword);
+
+        return exp - expUsed;
     }
 
     private Block findNearbyDamager(Location location) {
