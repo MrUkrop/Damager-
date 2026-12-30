@@ -16,6 +16,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -26,11 +28,12 @@ public class DamagerManager {
 
     public static final int SLOT_COIN = 13;
     public static final int SLOT_SWORD = 22;
-    public static final int[] SLOT_BOTTLES = {10, 11, 12, 14, 15, 16, 24};
+    public static final int[] SLOT_BOTTLES = {10, 11, 12, 14, 15, 16};
 
     private static final String KEY_COINS = "stored_coins";
     private static final String KEY_EXP = "stored_exp";
     private static final String KEY_SWORD = "stored_sword";
+    private static final String KEY_BOTTLES = "stored_bottles";
 
     private final Set<Location> activeDamagers = new HashSet<>();
 
@@ -148,6 +151,77 @@ public class DamagerManager {
         return null;
     }
 
+    public void saveBottles(Block block, Inventory inv) {
+        BlockState state = block.getState();
+        if (!(state instanceof Barrel barrel)) return;
+
+        NamespacedKey key = new NamespacedKey(plugin, KEY_BOTTLES);
+        byte[] data = serializeBottles(inv);
+        if (data == null || data.length == 0) {
+            barrel.getPersistentDataContainer().remove(key);
+        } else {
+            barrel.getPersistentDataContainer().set(key, PersistentDataType.BYTE_ARRAY, data);
+        }
+        barrel.update(true, false);
+    }
+
+    public void loadBottles(Block block, Inventory inv) {
+        BlockState state = block.getState();
+        if (!(state instanceof Barrel barrel)) return;
+
+        NamespacedKey key = new NamespacedKey(plugin, KEY_BOTTLES);
+        byte[] data = barrel.getPersistentDataContainer().get(key, PersistentDataType.BYTE_ARRAY);
+        if (data == null) return;
+
+        deserializeBottles(data, inv);
+    }
+
+    private byte[] serializeBottles(Inventory inv) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            for (int slot : SLOT_BOTTLES) {
+                ItemStack item = inv.getItem(slot);
+                if (item == null || item.getType().isAir()) {
+                    out.write(0);
+                } else {
+                    out.write(1);
+                    byte[] itemBytes = item.serializeAsBytes();
+                    out.write(intToBytes(itemBytes.length));
+                    out.write(itemBytes);
+                }
+            }
+            return out.toByteArray();
+        } catch (Exception e) {
+            plugin.getLogger().warning("Ошибка сериализации бутылочек: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private void deserializeBottles(byte[] data, Inventory inv) {
+        try {
+            ByteArrayInputStream in = new ByteArrayInputStream(data);
+            for (int slot : SLOT_BOTTLES) {
+                int flag = in.read();
+                if (flag == -1 || flag == 0) continue;
+                byte[] lenBytes = in.readNBytes(4);
+                int len = bytesToInt(lenBytes);
+                byte[] itemBytes = in.readNBytes(len);
+                ItemStack item = ItemStack.deserializeBytes(itemBytes);
+                inv.setItem(slot, item);
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("Ошибка десериализации бутылочек: " + e.getMessage());
+        }
+    }
+
+    private byte[] intToBytes(int v) {
+        return new byte[]{(byte) (v >>> 24), (byte) (v >>> 16), (byte) (v >>> 8), (byte) v};
+    }
+
+    private int bytesToInt(byte[] b) {
+        return ((b[0] & 0xFF) << 24) | ((b[1] & 0xFF) << 16) | ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
+    }
+
     public void processBottles(Inventory inv, Block block) {
         int exp = getStoredExp(block);
         int perBottle = plugin.getConfig().getInt("exp-per-bottle", 10);
@@ -155,10 +229,31 @@ public class DamagerManager {
         for (int slot : SLOT_BOTTLES) {
             if (exp < perBottle) break;
             ItemStack item = inv.getItem(slot);
-            if (item != null && item.getType() == Material.GLASS_BOTTLE) {
-                int amount = item.getAmount();
-                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, amount));
-                exp -= perBottle * amount;
+            if (item == null || item.getType() != Material.GLASS_BOTTLE) continue;
+
+            int amount = item.getAmount();
+            exp -= perBottle;
+
+            if (amount == 1) {
+                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
+            } else {
+                item.setAmount(amount - 1);
+                inv.setItem(slot, item);
+
+                boolean placed = false;
+                for (int other : SLOT_BOTTLES) {
+                    ItemStack o = inv.getItem(other);
+                    if (o == null || o.getType().isAir()) {
+                        inv.setItem(other, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
+                        placed = true;
+                        break;
+                    }
+                }
+                if (!placed) {
+                    exp += perBottle;
+                    item.setAmount(amount);
+                    inv.setItem(slot, item);
+                }
             }
         }
 
@@ -177,7 +272,7 @@ public class DamagerManager {
 
         ItemStack glass = createGlass();
 
-        // Заполняем только разрешённые пустые слоты
+        // Заполняем стеклом всё, кроме монет, меча и бутылочек
         for (int i = 0; i < 27; i++) {
             if (i == SLOT_COIN || i == SLOT_SWORD) continue;
             boolean isBottleSlot = false;
@@ -189,9 +284,8 @@ public class DamagerManager {
         // Меч
         ItemStack sword = getStoredSword(block);
         if (sword != null) inv.setItem(SLOT_SWORD, sword);
-        else inv.setItem(SLOT_SWORD, null);
 
-        // Монеты
+        // Кнопка монет
         int coins = getStoredCoins(block);
         ItemStack coinItem = new ItemStack(Material.GOLD_NUGGET);
         ItemMeta coinMeta = coinItem.getItemMeta();
@@ -206,8 +300,11 @@ public class DamagerManager {
         coinItem.setItemMeta(coinMeta);
         inv.setItem(SLOT_COIN, coinItem);
 
-        // Бутылочки — пустые слоты
-        for (int slot : SLOT_BOTTLES) inv.setItem(slot, null);
+        // Загружаем бутылочки
+        loadBottles(block, inv);
+
+        // Заполняем бутылочки опытом
+        processBottles(inv, block);
 
         player.openInventory(inv);
     }
