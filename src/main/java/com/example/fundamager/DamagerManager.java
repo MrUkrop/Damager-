@@ -158,7 +158,7 @@ public class DamagerManager {
             if (item != null && item.getType() == Material.GLASS_BOTTLE) {
                 int amount = item.getAmount();
                 inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, amount));
-                exp -= perBottle;
+                exp -= perBottle * amount;
             }
         }
 
@@ -176,11 +176,22 @@ public class DamagerManager {
         holder.setInventory(inv);
 
         ItemStack glass = createGlass();
-        for (int i = 0; i < 27; i++) inv.setItem(i, glass);
 
+        // Заполняем только разрешённые пустые слоты
+        for (int i = 0; i < 27; i++) {
+            if (i == SLOT_COIN || i == SLOT_SWORD) continue;
+            boolean isBottleSlot = false;
+            for (int b : SLOT_BOTTLES) if (b == i) { isBottleSlot = true; break; }
+            if (isBottleSlot) continue;
+            inv.setItem(i, glass);
+        }
+
+        // Меч
         ItemStack sword = getStoredSword(block);
         if (sword != null) inv.setItem(SLOT_SWORD, sword);
+        else inv.setItem(SLOT_SWORD, null);
 
+        // Монеты
         int coins = getStoredCoins(block);
         ItemStack coinItem = new ItemStack(Material.GOLD_NUGGET);
         ItemMeta coinMeta = coinItem.getItemMeta();
@@ -195,9 +206,8 @@ public class DamagerManager {
         coinItem.setItemMeta(coinMeta);
         inv.setItem(SLOT_COIN, coinItem);
 
-        for (int slot : SLOT_BOTTLES) {
-            inv.setItem(slot, null);
-        }
+        // Бутылочки — пустые слоты
+        for (int slot : SLOT_BOTTLES) inv.setItem(slot, null);
 
         player.openInventory(inv);
     }
