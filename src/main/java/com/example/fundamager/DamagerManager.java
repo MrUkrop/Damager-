@@ -28,6 +28,12 @@ public class DamagerManager {
 
     public static final int SLOT_COIN = 13;
     public static final int SLOT_SWORD = 22;
+
+    // Левые — пустые бутылочки
+    public static final int[] SLOT_EMPTY_BOTTLES = {10, 11, 12};
+    // Правые — бутылочки опыта
+    public static final int[] SLOT_EXP_BOTTLES = {14, 15, 16};
+    // Объединённый список для сохранения/проверки кликов
     public static final int[] SLOT_BOTTLES = {10, 11, 12, 14, 15, 16};
 
     private static final String KEY_COINS = "stored_coins";
@@ -222,42 +228,44 @@ public class DamagerManager {
         return ((b[0] & 0xFF) << 24) | ((b[1] & 0xFF) << 16) | ((b[2] & 0xFF) << 8) | (b[3] & 0xFF);
     }
 
+    /**
+     * Заполняет пустые бутылочки опытом.
+     * Левые слоты (10,11,12) — пустые GLASS_BOTTLE.
+     * Правые слоты (14,15,16) — EXPERIENCE_BOTTLE (стакаются до 64).
+     */
     public void processBottles(Inventory inv, Block block) {
         int exp = getStoredExp(block);
         int perBottle = plugin.getConfig().getInt("exp-per-bottle", 10);
 
-        for (int slot : SLOT_BOTTLES) {
+        for (int emptySlot : SLOT_EMPTY_BOTTLES) {
             if (exp < perBottle) break;
 
-            ItemStack item = inv.getItem(slot);
+            ItemStack item = inv.getItem(emptySlot);
             if (item == null || item.getType() != Material.GLASS_BOTTLE) continue;
 
             int amount = item.getAmount();
 
-            if (amount > 1) {
-                item.setAmount(amount - 1);
-                inv.setItem(slot, item);
-
-                boolean placed = false;
-                for (int other : SLOT_BOTTLES) {
-                    ItemStack o = inv.getItem(other);
-                    if (o == null || o.getType().isAir()) {
-                        inv.setItem(other, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
-                        placed = true;
-                        break;
-                    }
-                }
-
-                if (!placed) {
-                    item.setAmount(amount);
-                    inv.setItem(slot, item);
-                    break;
-                }
-                exp -= perBottle;
+            // Уменьшаем стак пустых на 1
+            if (amount <= 1) {
+                inv.setItem(emptySlot, null);
             } else {
-                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
-                exp -= perBottle;
+                item.setAmount(amount - 1);
+                inv.setItem(emptySlot, item);
             }
+
+            // Кладём 1 заполненную в правые слоты (стакаем)
+            if (!addExperienceBottle(inv)) {
+                // Нет места — возвращаем пустую обратно
+                if (amount <= 1) {
+                    inv.setItem(emptySlot, new ItemStack(Material.GLASS_BOTTLE, 1));
+                } else {
+                    item.setAmount(amount);
+                    inv.setItem(emptySlot, item);
+                }
+                break;
+            }
+
+            exp -= perBottle;
         }
 
         BlockState state = block.getState();
@@ -266,6 +274,33 @@ public class DamagerManager {
                     new NamespacedKey(plugin, KEY_EXP), PersistentDataType.INTEGER, Math.max(0, exp));
             barrel.update(true, false);
         }
+    }
+
+    /**
+     * Добавляет 1 EXPERIENCE_BOTTLE в правые слоты, стакая с существующими.
+     * Возвращает false, если места нет.
+     */
+    private boolean addExperienceBottle(Inventory inv) {
+        // Сначала пытаемся стакнуть с существующими
+        for (int slot : SLOT_EXP_BOTTLES) {
+            ItemStack item = inv.getItem(slot);
+            if (item != null && item.getType() == Material.EXPERIENCE_BOTTLE) {
+                if (item.getAmount() < 64) {
+                    item.setAmount(item.getAmount() + 1);
+                    inv.setItem(slot, item);
+                    return true;
+                }
+            }
+        }
+        // Затем ищем пустой слот
+        for (int slot : SLOT_EXP_BOTTLES) {
+            ItemStack item = inv.getItem(slot);
+            if (item == null || item.getType().isAir()) {
+                inv.setItem(slot, new ItemStack(Material.EXPERIENCE_BOTTLE, 1));
+                return true;
+            }
+        }
+        return false;
     }
 
     public void openGui(Player player, Block block) {
