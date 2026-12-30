@@ -67,7 +67,6 @@ public class DamagerListener implements Listener {
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof DamagerHolder holder)) return;
         if (event.getClickedInventory() == null) return;
-        if (!event.getClickedInventory().equals(event.getInventory())) return;
 
         if (!(event.getWhoClicked() instanceof Player player)) return;
         Block block = holder.getBlockLocation().getBlock();
@@ -75,38 +74,30 @@ public class DamagerListener implements Listener {
 
         int slot = event.getSlot();
 
-        if (slot == DamagerManager.SLOT_SWORD) {
-            return;
-        }
-
-        for (int bSlot : DamagerManager.SLOT_BOTTLES) {
-            if (slot == bSlot) {
-                ItemStack cursor = event.getCursor();
-                ItemStack current = event.getCurrentItem();
-
-                boolean cursorBottle = cursor != null &&
-                        (cursor.getType() == Material.GLASS_BOTTLE || cursor.getType() == Material.EXPERIENCE_BOTTLE);
-                boolean currentBottle = current != null &&
-                        (current.getType() == Material.GLASS_BOTTLE || current.getType() == Material.EXPERIENCE_BOTTLE);
-
-                if (!cursorBottle && !currentBottle) {
-                    event.setCancelled(true);
+        if (event.getClickedInventory().equals(event.getInventory())) {
+            if (slot == DamagerManager.SLOT_COIN) {
+                event.setCancelled(true);
+                int coins = plugin.getDamagerManager().takeCoins(block);
+                if (coins > 0) {
+                    plugin.getEconomy().depositPlayer(player, coins);
+                    player.sendMessage(Component.text("Забрано " + coins + " монет", NamedTextColor.GREEN));
+                    plugin.getDamagerManager().openGui(player, block);
+                } else {
+                    player.sendMessage(Component.text("Нет накопленных монет", NamedTextColor.YELLOW));
                 }
                 return;
             }
-        }
 
-        event.setCancelled(true);
+            if (slot == DamagerManager.SLOT_SWORD) return;
 
-        if (slot == DamagerManager.SLOT_COIN) {
-            int coins = plugin.getDamagerManager().takeCoins(block);
-            if (coins > 0) {
-                plugin.getEconomy().depositPlayer(player, coins);
-                player.sendMessage(Component.text("Забрано " + coins + " монет", NamedTextColor.GREEN));
-                plugin.getDamagerManager().openGui(player, block);
-            } else {
-                player.sendMessage(Component.text("Нет накопленных монет", NamedTextColor.YELLOW));
+            for (int bSlot : DamagerManager.SLOT_BOTTLES) {
+                if (slot == bSlot) {
+                    event.setCancelled(false);
+                    return;
+                }
             }
+
+            event.setCancelled(true);
         }
     }
 
@@ -151,7 +142,6 @@ public class DamagerListener implements Listener {
 
         plugin.getDamagerManager().addCoins(damagerBlock, coins);
 
-        // Если на мече есть Mending — сначала ремонтируем меч
         int remainingExp = exp;
         ItemStack sword = plugin.getDamagerManager().getStoredSword(damagerBlock);
         if (sword != null && !sword.getType().isAir()
@@ -159,25 +149,19 @@ public class DamagerListener implements Listener {
             remainingExp = repairSword(damagerBlock, sword, exp);
         }
 
-        // Остаток опыта — в хранилище
         if (remainingExp > 0) {
             plugin.getDamagerManager().addExp(damagerBlock, remainingExp);
         }
     }
 
-    /**
-     * Ремонтирует меч за счёт опыта (2 durability за 1 XP, как в ваниле).
-     * Возвращает остаток опыта, который не пошёл в ремонт.
-     */
     private int repairSword(Block block, ItemStack sword, int exp) {
         ItemMeta meta = sword.getItemMeta();
         if (!(meta instanceof Damageable damageable)) return exp;
 
         int currentDamage = damageable.getDamage();
-        if (currentDamage <= 0) return exp; // меч не повреждён
+        if (currentDamage <= 0) return exp;
 
-        // Каждый XP чинит 2 единицы прочности (ванильная логика Mending)
-        int expNeeded = (currentDamage + 1) / 2; // сколько XP нужно, чтобы починить всё
+        int expNeeded = (currentDamage + 1) / 2;
         int expUsed = Math.min(exp, expNeeded);
         int repairAmount = expUsed * 2;
 
