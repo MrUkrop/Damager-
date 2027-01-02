@@ -78,7 +78,6 @@ public class DamagerListener implements Listener {
         int slot = event.getSlot();
 
         if (event.getClickedInventory().equals(event.getInventory())) {
-            // Золотой самородок — забрать монеты
             if (slot == DamagerManager.SLOT_COIN) {
                 event.setCancelled(true);
                 int coins = plugin.getDamagerManager().takeCoins(block);
@@ -92,7 +91,6 @@ public class DamagerListener implements Listener {
                 return;
             }
 
-            // Слот меча — только для мечей
             if (slot == DamagerManager.SLOT_SWORD) {
                 ItemStack cursor = event.getCursor();
                 ItemStack current = event.getCurrentItem();
@@ -100,7 +98,6 @@ public class DamagerListener implements Listener {
                 boolean cursorSword = cursor != null && cursor.getType().toString().contains("SWORD");
                 boolean currentSword = current != null && current.getType().toString().contains("SWORD");
 
-                // Разрешаем, если в курсоре меч или в слоте уже меч (забираем)
                 if (cursorSword || currentSword || (cursor == null && current == null)) {
                     event.setCancelled(false);
                 } else {
@@ -109,7 +106,6 @@ public class DamagerListener implements Listener {
                 return;
             }
 
-            // Слоты бутылочек — только для бутылочек
             for (int bSlot : DamagerManager.SLOT_BOTTLES) {
                 if (slot == bSlot) {
                     ItemStack cursor = event.getCursor();
@@ -120,7 +116,6 @@ public class DamagerListener implements Listener {
                     boolean currentBottle = current != null &&
                             (current.getType() == Material.GLASS_BOTTLE || current.getType() == Material.EXPERIENCE_BOTTLE);
 
-                    // Разрешаем, если в курсоре бутылочка или в слоте уже бутылочка
                     if (cursorBottle || currentBottle || (cursor == null && current == null)) {
                         event.setCancelled(false);
                     } else {
@@ -130,7 +125,6 @@ public class DamagerListener implements Listener {
                 }
             }
 
-            // Всё остальное (стекло, прочее) — запрет
             event.setCancelled(true);
         }
     }
@@ -161,7 +155,14 @@ public class DamagerListener implements Listener {
         if (damagerBlock == null) return;
 
         int coins = calculateCoins(event.getEntity().getType().name());
-        plugin.getDamagerManager().addCoins(damagerBlock, coins);
+
+        Player killer = event.getEntity().getKiller();
+        if (killer != null) {
+            plugin.getEconomy().depositPlayer(killer, coins);
+            killer.sendMessage(Component.text("+" + coins + " монет за убийство моба", NamedTextColor.GOLD));
+        } else {
+            plugin.getDamagerManager().addCoins(damagerBlock, coins);
+        }
 
         int exp = plugin.getConfig().getInt("exp-per-kill", 10);
         int remainingExp = exp;
