@@ -1,11 +1,6 @@
 package com.example.fundamager;
 
 import net.milkbowl.vault.economy.Economy;
-import org.bukkit.Chunk;
-import org.bukkit.World;
-import org.bukkit.block.Barrel;
-import org.bukkit.block.BlockState;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -43,12 +38,13 @@ public class FunDamagerPlugin extends JavaPlugin {
     }
 
     private void loadActiveDamagers() {
-        for (World world : getServer().getWorlds()) {
-            for (Chunk chunk : world.getLoadedChunks()) {
-                for (BlockState state : chunk.getTileEntities()) {
-                    if (state instanceof Barrel barrel) {
+        for (org.bukkit.World world : getServer().getWorlds()) {
+            for (org.bukkit.Chunk chunk : world.getLoadedChunks()) {
+                for (org.bukkit.block.BlockState state : chunk.getTileEntities()) {
+                    if (state instanceof org.bukkit.block.Barrel barrel) {
                         String type = barrel.getPersistentDataContainer().get(
-                                damagerItem.getTypeKey(), PersistentDataType.STRING);
+                                damagerItem.getTypeKey(),
+                                org.bukkit.persistence.PersistentDataType.STRING);
                         if (DamagerItem.VALUE.equals(type)) {
                             damagerManager.markAsDamager(state.getBlock());
                         }
@@ -60,7 +56,8 @@ public class FunDamagerPlugin extends JavaPlugin {
 
     private boolean setupEconomy() {
         if (getServer().getPluginManager().getPlugin("Vault") == null) return false;
-        RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
+        RegisteredServiceProvider<Economy> rsp =
+                getServer().getServicesManager().getRegistration(Economy.class);
         if (rsp == null) return false;
         economy = rsp.getProvider();
         return economy != null;
