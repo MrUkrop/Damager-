@@ -2,6 +2,7 @@ package com.example.fundamager;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -21,6 +22,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 
 public class DamagerListener implements Listener {
 
@@ -67,6 +69,7 @@ public class DamagerListener implements Listener {
     public void onClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof DamagerHolder holder)) return;
         if (event.getClickedInventory() == null) return;
+        if (!event.getClickedInventory().equals(event.getInventory())) return;
 
         if (!(event.getWhoClicked() instanceof Player player)) return;
         Block block = holder.getBlockLocation().getBlock();
@@ -126,15 +129,17 @@ public class DamagerListener implements Listener {
                 PersistentDataType.BYTE);
         if (!killedByDamager) return;
 
-        int coins = plugin.getConfig().getInt("coins-per-kill", 1000);
-        int exp = plugin.getConfig().getInt("exp-per-kill", 10);
-
         Block damagerBlock = findNearbyDamager(event.getEntity().getLocation());
         if (damagerBlock == null) return;
 
+        // Награда по типу моба из SpawnerShop/config.yml (диапазон "мин-макс")
+        int coins = calculateCoins(event.getEntity().getType().name());
         plugin.getDamagerManager().addCoins(damagerBlock, coins);
 
+        // Опыт и ремонт меча (Mending)
+        int exp = plugin.getConfig().getInt("exp-per-kill", 10);
         int remainingExp = exp;
+
         ItemStack sword = plugin.getDamagerManager().getStoredSword(damagerBlock);
         if (sword != null && !sword.getType().isAir()
                 && sword.getEnchantmentLevel(Enchantment.MENDING) > 0) {
@@ -144,6 +149,36 @@ public class DamagerListener implements Listener {
         if (remainingExp > 0) {
             plugin.getDamagerManager().addExp(damagerBlock, remainingExp);
         }
+    }
+
+    /**
+     * Считает монеты по диапазону из SpawnerShop/config.yml -> mob_kill_rewards.<MOB>.
+     * Если SpawnerShop нет или ключ не найден — fallback на coins-per-kill.
+     */
+    private int calculateCoins(String mobName) {
+        Plugin spawnerShop = Bukkit.getPluginManager().getPlugin("SpawnerShop");
+        if (spawnerShop != null && spawnerShop.getConfig().contains("mob_kill_rewards." + mobName)) {
+            String range = spawnerShop.getConfig().getString("mob_kill_rewards." + mobName);
+            if (range != null) {
+                if (range.contains("-")) {
+                    String[] parts = range.split("-");
+                    try {
+                        int min = Integer.parseInt(parts[0].trim());
+                        int max = Integer.parseInt(parts[1].trim());
+                        return min + (int) (Math.random() * (max - min + 1));
+                    } catch (NumberFormatException ignored) {
+                    }
+                } else {
+                    try {
+                        return Integer.parseInt(range.trim());
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+
+        // Fallback: фиксированное значение из FunDamager/config.yml
+        return plugin.getConfig().getInt("coins-per-kill", 1000);
     }
 
     private int repairSword(Block block, ItemStack sword, int exp) {
