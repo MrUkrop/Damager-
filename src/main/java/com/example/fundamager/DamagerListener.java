@@ -78,6 +78,7 @@ public class DamagerListener implements Listener {
         int slot = event.getSlot();
 
         if (event.getClickedInventory().equals(event.getInventory())) {
+            // Золотой самородок — забрать монеты
             if (slot == DamagerManager.SLOT_COIN) {
                 event.setCancelled(true);
                 int coins = plugin.getDamagerManager().takeCoins(block);
@@ -91,18 +92,45 @@ public class DamagerListener implements Listener {
                 return;
             }
 
+            // Слот меча — только для мечей
             if (slot == DamagerManager.SLOT_SWORD) {
-                event.setCancelled(false);
+                ItemStack cursor = event.getCursor();
+                ItemStack current = event.getCurrentItem();
+
+                boolean cursorSword = cursor != null && cursor.getType().toString().contains("SWORD");
+                boolean currentSword = current != null && current.getType().toString().contains("SWORD");
+
+                // Разрешаем, если в курсоре меч или в слоте уже меч (забираем)
+                if (cursorSword || currentSword || (cursor == null && current == null)) {
+                    event.setCancelled(false);
+                } else {
+                    event.setCancelled(true);
+                }
                 return;
             }
 
+            // Слоты бутылочек — только для бутылочек
             for (int bSlot : DamagerManager.SLOT_BOTTLES) {
                 if (slot == bSlot) {
-                    event.setCancelled(false);
+                    ItemStack cursor = event.getCursor();
+                    ItemStack current = event.getCurrentItem();
+
+                    boolean cursorBottle = cursor != null &&
+                            (cursor.getType() == Material.GLASS_BOTTLE || cursor.getType() == Material.EXPERIENCE_BOTTLE);
+                    boolean currentBottle = current != null &&
+                            (current.getType() == Material.GLASS_BOTTLE || current.getType() == Material.EXPERIENCE_BOTTLE);
+
+                    // Разрешаем, если в курсоре бутылочка или в слоте уже бутылочка
+                    if (cursorBottle || currentBottle || (cursor == null && current == null)) {
+                        event.setCancelled(false);
+                    } else {
+                        event.setCancelled(true);
+                    }
                     return;
                 }
             }
 
+            // Всё остальное (стекло, прочее) — запрет
             event.setCancelled(true);
         }
     }
@@ -132,11 +160,9 @@ public class DamagerListener implements Listener {
         Block damagerBlock = findNearbyDamager(event.getEntity().getLocation());
         if (damagerBlock == null) return;
 
-        // Награда по типу моба из SpawnerShop/config.yml (диапазон "мин-макс")
         int coins = calculateCoins(event.getEntity().getType().name());
         plugin.getDamagerManager().addCoins(damagerBlock, coins);
 
-        // Опыт и ремонт меча (Mending)
         int exp = plugin.getConfig().getInt("exp-per-kill", 10);
         int remainingExp = exp;
 
@@ -151,10 +177,6 @@ public class DamagerListener implements Listener {
         }
     }
 
-    /**
-     * Считает монеты по диапазону из SpawnerShop/config.yml -> mob_kill_rewards.<MOB>.
-     * Если SpawnerShop нет или ключ не найден — fallback на coins-per-kill.
-     */
     private int calculateCoins(String mobName) {
         Plugin spawnerShop = Bukkit.getPluginManager().getPlugin("SpawnerShop");
         if (spawnerShop != null && spawnerShop.getConfig().contains("mob_kill_rewards." + mobName)) {
@@ -176,8 +198,6 @@ public class DamagerListener implements Listener {
                 }
             }
         }
-
-        // Fallback: фиксированное значение из FunDamager/config.yml
         return plugin.getConfig().getInt("coins-per-kill", 1000);
     }
 
